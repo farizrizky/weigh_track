@@ -6,3 +6,4 @@ from . import test_stock_shrinkage_reports
 from . import test_reject_slab_grouping
 from . import test_drc_report
 from . import test_tapper
+from . import test_weighing_tapper_revision

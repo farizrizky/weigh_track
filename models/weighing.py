@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 
+from markupsafe import Markup
+
 from odoo import _, api, fields, models
-from odoo.exceptions import ValidationError
+from odoo.exceptions import AccessError, ValidationError
 
 from ..constants.roles import Role
 
@@ -990,6 +992,93 @@ class Weighing(models.Model):
             domain.append(("foreman_id", "=", self.foreman_id.id))
         tapper = self.env["wt.tapper"].search(domain, limit=1)
         self.tapper_id = tapper
+
+    def _check_tapper_revision_access(self):
+        self.ensure_one()
+        if not self.env.user.has_group("weightrack.group_admin"):
+            raise AccessError(_("Only WeighTrack administrators can revise tappers."))
+        self.check_access("write")
+        if (
+            self.state != "receipt_validated"
+            or self.production_receipt_id.state != "validated"
+        ):
+            raise ValidationError(_("Tapper revision requires a validated Production Receipt."))
+
+    def _tapper_revision_domain(self):
+        self.ensure_one()
+        return [
+            ("active", "=", True),
+            ("company_id", "=", self.company_id.id),
+            ("division_id", "=", self.division_id.id),
+            ("foreman_id", "=", self.foreman_id.id),
+            ("foreman_id.employee_id", "=", self.foreman_employee_id.id),
+            ("employee_id.active", "=", True),
+            ("employee_id.company_id", "=", self.company_id.id),
+            ("employee_id", "!=", self.tapper_employee_id.id),
+        ]
+
+    def action_open_tapper_revision(self):
+        self._check_tapper_revision_access()
+        return {
+            "name": _("Tapper Revision"),
+            "type": "ir.actions.act_window",
+            "res_model": "wt.weighing.tapper.revision.wizard",
+            "view_mode": "form",
+            "target": "new",
+            "context": {"default_weighing_id": self.id},
+        }
+
+    def _apply_tapper_revision(self, tapper, reason, previous_employee):
+        """Revise attribution only; keep validated inventory and source snapshots intact."""
+        self._check_tapper_revision_access()
+        # Serialize revisions and recheck a wizard opened before another revision.
+        self.flush_recordset()
+        self.env.cr.execute("SELECT id FROM wt_weighing WHERE id = %s FOR UPDATE", [self.id])
+        self.invalidate_recordset()
+        self._check_tapper_revision_access()
+        if self.tapper_employee_id != previous_employee:
+            raise ValidationError(_("The tapper has changed. Close this window and open Tapper Revision again."))
+        reason = (reason or "").strip()
+        if not reason:
+            raise ValidationError(_("Revision reason is required."))
+        if not tapper or not tapper.exists():
+            raise ValidationError(_("Select a new tapper."))
+        tapper.ensure_one()
+        if tapper.employee_id == self.tapper_employee_id:
+            raise ValidationError(_("The new tapper must differ from the current tapper."))
+        if not self.env["wt.tapper"].search_count(
+            self._tapper_revision_domain() + [("id", "=", tapper.id)]
+        ):
+            raise ValidationError(_("Select an active tapper from the same company, division and foreman."))
+        self.env["wt.employee.role"].check_employee_allowed(
+            # Odoo 19 job_id reads an HR version restricted to HR officers.
+            # Read this classification only; the revision itself uses normal access.
+            tapper.employee_id.sudo(), self.company_id, Role.TAPPER, _("Tapper")
+        )
+
+        old_employee = self.tapper_employee_id
+        # Bypass only this model's validated-record lock with a fixed field list.
+        # Do not expose a context flag that allows arbitrary edits to validated data.
+        super(Weighing, self.with_context(tracking_disable=False, mail_notrack=False)).write({
+            "tapper_id": tapper.id,
+            "tapper_employee_id": tapper.employee_id.id,
+        })
+        body = Markup(_(
+            "Tapper revised from <b>%(old)s</b> to <b>%(new)s</b> by %(user)s.<br/>"
+            "Reason: %(reason)s"
+        )) % {
+            "old": old_employee.display_name or "-",
+            "new": tapper.employee_id.display_name,
+            "user": self.env.user.display_name,
+            "reason": reason,
+        }
+        self.message_post(body=body)
+        self.production_receipt_id.message_post(
+            body=Markup("<b>%(weighing)s</b><br/>%(revision)s") % {
+                "weighing": self.name,
+                "revision": body,
+            }
+        )
 
     def action_recheck_data_problem(self):
         locked = self.filtered(

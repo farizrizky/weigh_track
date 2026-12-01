@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     "name": "WeighTrack",
-    "version": "19.0.1.11.2",
+    "version": "19.0.1.11.3",
     "category": "Operations/Inventory",
     "summary": "Weighing management for estate operations",
     "author": "PT. Hanara Prima Solusindo",
@@ -25,6 +25,7 @@
         "views/stock_picking_views.xml",
         "views/receipt_rule_views.xml",
         "views/weighing_views.xml",
+        "views/weighing_tapper_revision_wizard_views.xml",
         "views/weighing_production_report.xml",
         "views/weighing_production_report_views.xml",
         "views/weighing_production_detail_report.xml",

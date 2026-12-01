@@ -668,6 +668,7 @@ msgstr "Gudang"
 #: model:ir.model.fields,field_description:weightrack.field_wt_production_receipt__line_ids
 #: model:ir.model.fields,field_description:weightrack.field_wt_shrinkage_tolerance_override_line__weighing_id
 #: model_terms:ir.ui.view,arch_db:weightrack.view_wt_production_receipt_form
+#: model:ir.model.fields,field_description:weightrack.field_wt_weighing_tapper_revision_wizard__weighing_id
 msgid "Weighing"
 msgstr "Penimbangan"
 
@@ -4785,3 +4786,81 @@ msgstr "Kuantitas Selesai"
 #: code:addons/weightrack/models/stock_movement_date_correction.py:0
 msgid "Select at least one Stock Adjustment movement and do not select another source document."
 msgstr "Pilih minimal satu pergerakan Penyesuaian Stok dan jangan memilih dokumen sumber lainnya."
+
+#. module: weightrack
+#: model:ir.model,name:weightrack.model_wt_weighing_tapper_revision_wizard
+#: model_terms:ir.ui.view,arch_db:weightrack.view_wt_weighing_form
+#: model_terms:ir.ui.view,arch_db:weightrack.view_wt_weighing_tapper_revision_wizard_form
+#. odoo-python
+#: code:addons/weightrack/models/weighing.py:0
+msgid "Tapper Revision"
+msgstr "Revisi Tapper"
+
+#. module: weightrack
+#: model:ir.model.fields,field_description:weightrack.field_wt_weighing_tapper_revision_wizard__current_tapper_employee_id
+msgid "Current Tapper"
+msgstr "Tapper Saat Ini"
+
+#. module: weightrack
+#: model:ir.model.fields,field_description:weightrack.field_wt_weighing_tapper_revision_wizard__new_tapper_id
+msgid "New Tapper"
+msgstr "Tapper Baru"
+
+#. module: weightrack
+#: model:ir.model.fields,field_description:weightrack.field_wt_weighing_tapper_revision_wizard__reason
+msgid "Revision Reason"
+msgstr "Alasan Revisi"
+
+#. module: weightrack
+#: model_terms:ir.ui.view,arch_db:weightrack.view_wt_weighing_tapper_revision_wizard_form
+msgid "Apply Revision"
+msgstr "Terapkan Revisi"
+
+#. module: weightrack
+#. odoo-python
+#: code:addons/weightrack/models/weighing.py:0
+msgid "Only WeighTrack administrators can revise tappers."
+msgstr "Hanya Administrator WeighTrack yang dapat merevisi tapper."
+
+#. module: weightrack
+#. odoo-python
+#: code:addons/weightrack/models/weighing.py:0
+msgid "Tapper revision requires a validated Production Receipt."
+msgstr "Revisi tapper memerlukan Production Receipt yang sudah tervalidasi."
+
+#. module: weightrack
+#. odoo-python
+#: code:addons/weightrack/models/weighing.py:0
+msgid "The tapper has changed. Close this window and open Tapper Revision again."
+msgstr "Tapper sudah berubah. Tutup jendela ini dan buka kembali Revisi Tapper."
+
+#. module: weightrack
+#. odoo-python
+#: code:addons/weightrack/models/weighing.py:0
+msgid "Revision reason is required."
+msgstr "Alasan revisi wajib diisi."
+
+#. module: weightrack
+#. odoo-python
+#: code:addons/weightrack/models/weighing.py:0
+msgid "Select a new tapper."
+msgstr "Pilih tapper baru."
+
+#. module: weightrack
+#. odoo-python
+#: code:addons/weightrack/models/weighing.py:0
+msgid "The new tapper must differ from the current tapper."
+msgstr "Tapper baru harus berbeda dari tapper saat ini."
+
+#. module: weightrack
+#. odoo-python
+#: code:addons/weightrack/models/weighing.py:0
+msgid "Select an active tapper from the same company, division and foreman."
+msgstr "Pilih tapper aktif dari perusahaan, divisi, dan mandor yang sama."
+
+#. module: weightrack
+#. odoo-python
+#: code:addons/weightrack/models/weighing.py:0
+#, python-format
+msgid "Tapper revised from <b>%(old)s</b> to <b>%(new)s</b> by %(user)s.<br/>Reason: %(reason)s"
+msgstr "Tapper direvisi dari <b>%(old)s</b> menjadi <b>%(new)s</b> oleh %(user)s.<br/>Alasan: %(reason)s"

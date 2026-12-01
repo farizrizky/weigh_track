@@ -65,6 +65,7 @@
         <field name="arch" type="xml">
             <form string="Weighing">
                 <header>
+                    <button name="action_open_tapper_revision" type="object" string="Tapper Revision" groups="weightrack.group_admin" invisible="state != 'receipt_validated'"/>
                     <button name="action_recheck_data_problem" type="object" string="Recheck Data Problem" invisible="state == 'receipt_validated'"/>
                     <field name="state" widget="statusbar" statusbar_visible="not_receipted,in_production_receipt,receipt_validated,receipt_cancelled"/>
                 </header>
