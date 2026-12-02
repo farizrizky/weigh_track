@@ -1321,6 +1321,27 @@ class ProductionReceipt(models.Model):
                     "cancel_reason": reason,
                 }
             )
+            receipt._refresh_stock_analysis_after_cancel()
+
+    def _refresh_stock_analysis_after_cancel(self):
+        """Restate existing daily analytics from the original receipt onward."""
+        self.ensure_one()
+        moves = self.stock_picking_ids.move_ids.filtered(
+            lambda move: move.state == "done" and move.date
+        )
+        if not moves:
+            return
+        earliest_date = min(
+            fields.Datetime.context_timestamp(self, move.date).date()
+            for move in moves
+        )
+        analyses = self.env["wt.daily.stock.analysis"].sudo().search([
+            ("company_id", "=", self.company_id.id),
+            ("report_date", ">=", earliest_date),
+        ])
+        service = self.env["wt.daily.stock.analysis.service"].sudo()
+        for report_date in sorted(set(analyses.mapped("report_date"))):
+            service.refresh_range(self.company_id, report_date, report_date)
 
     def _create_inventory_reversals(self):
         self.ensure_one()

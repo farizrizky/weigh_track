@@ -850,6 +850,22 @@ class DailyStockReportWizard(models.TransientModel):
             )
         return {key: dict(values) for key, values in result.items()}
 
+    def _stock_report_move_line_domain(self):
+        """Restate receipts cancelled for correction without changing Inventory.
+
+        Exclude both sides regardless of their movement dates so historical
+        receipts, opening/closing balances and transit attribution agree.
+        Filter by picking rather than lot: a replacement may reuse the lot.
+        """
+        return [
+            ("move_id.wt_exclude_from_weightrack_reports", "=", False),
+            ("picking_id", "not any", [
+                "|",
+                ("production_receipt_id.state", "=", "cancelled"),
+                ("production_receipt_reverse_id.state", "=", "cancelled"),
+            ]),
+        ]
+
     def _prepare_transit_scope(self, product, cutoff, warehouses):
         """Trace reporting contributions through transit without changing Inventory.
 
@@ -857,10 +873,9 @@ class DailyStockReportWizard(models.TransientModel):
         the remaining source contributions consistent for partial shipments,
         returns, and subsequent transit merges.
         """
-        domain = [
+        domain = self._stock_report_move_line_domain() + [
             ("company_id", "=", self.company_id.id), ("product_id", "=", product.id),
             ("move_id.state", "=", "done"),
-            ("move_id.wt_exclude_from_weightrack_reports", "=", False),
             ("lot_id", "!=", False), ("quantity", ">", 0),
         ]
         loss_location = self._get_shrinkage_location()
@@ -1004,10 +1019,9 @@ class DailyStockReportWizard(models.TransientModel):
             "in_transit": defaultdict(float),
             "warehouse_lot_type": {},
         }
-        domain = [
+        domain = self._stock_report_move_line_domain() + [
             ("company_id", "=", self.company_id.id),
             ("move_id.state", "=", "done"),
-            ("move_id.wt_exclude_from_weightrack_reports", "=", False),
             ("move_id.date", "<", fields.Datetime.to_string(cutoff)),
             ("product_id", "=", product.id),
             ("lot_id", "!=", False),
@@ -1094,10 +1108,9 @@ class DailyStockReportWizard(models.TransientModel):
                     [("id", "child_of", shrinkage_location.id)]
                 ).ids
             )
-        domain = [
+        domain = self._stock_report_move_line_domain() + [
             ("company_id", "=", self.company_id.id),
             ("move_id.state", "=", "done"),
-            ("move_id.wt_exclude_from_weightrack_reports", "=", False),
             ("move_id.date", ">=", fields.Datetime.to_string(start_dt)),
             ("move_id.date", "<", fields.Datetime.to_string(end_dt)),
             ("product_id", "=", product.id),

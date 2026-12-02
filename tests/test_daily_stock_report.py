@@ -145,6 +145,106 @@ class DailyStockReportCase(TransactionCase):
 
 @tagged("post_install", "-at_install")
 class TestDailyStockReport(DailyStockReportCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        location = cls.env["wt.weighing.location"].create({
+            "name": "Daily Stock Receipt QA", "code": "DST-RECEIPT",
+            "estate_id": cls.estates[0].id,
+            "allowed_division_ids": [(6, 0, cls.divisions[0].ids)],
+        })
+        cls.env["wt.receipt.rule"].create({
+            "weighing_location_id": location.id,
+            "division_id": cls.divisions[0].id,
+            "warehouse_id": cls.warehouse.id,
+            "operation_type_id": cls.warehouse.in_type_id.id,
+            "location_id": cls.warehouse.lot_stock_id.id,
+        })
+
+    def _production_receipt(self, quantity, day):
+        receipt = self.env["wt.production.receipt"].create({
+            "company_id": self.company.id,
+            "division_id": self.divisions[0].id,
+            "production_date": date(2020, 2, day) if day else date(2020, 1, 31),
+            "received_date": date(2020, 2, day) if day else date(2020, 1, 31),
+            "product_id": self.product.id,
+            "warehouse_id": self.warehouse.id,
+            "operation_type_id": self.warehouse.in_type_id.id,
+            "location_id": self.warehouse.lot_stock_id.id,
+        })
+        picking = self.env["stock.picking"].create({
+            "company_id": self.company.id,
+            "picking_type_id": self.warehouse.in_type_id.id,
+            "production_receipt_id": receipt.id,
+            "location_id": self.supply.id,
+            "location_dest_id": self.warehouse.lot_stock_id.id,
+        })
+        # Corrections may reuse the same lot; only the cancelled picking is omitted.
+        move = self._move(quantity, self.lots[0], self.supply,
+                          self.warehouse.lot_stock_id, day, picking)
+        receipt.with_context(allow_production_receipt_update=True).write({
+            "state": "validated", "stock_picking_id": picking.id,
+        })
+        return receipt, move
+
+    def _cancel_receipt_next_day(self, receipt):
+        receipt.action_confirm_cancel("Correct production receipt quantity")
+        reversal = receipt.reverse_picking_ids.move_ids
+        reversal.write({"date": datetime(2020, 2, 2, 12)})
+        reversal.move_line_ids.write({"date": datetime(2020, 2, 2, 12)})
+        return reversal
+
+    def test_cancelled_receipt_and_next_day_reversal_are_restated_together(self):
+        receipt, original = self._production_receipt(554, 1)
+        self.assertEqual(self._report(1)["total_weighing"], 554)
+        service = self.env["wt.daily.stock.analysis.service"]
+        service.refresh_range(self.company, date(2020, 2, 1), date(2020, 2, 2))
+        reversal = self._cancel_receipt_next_day(receipt)
+        cached = self.env["wt.daily.stock.analysis"].search([
+            ("company_id", "=", self.company.id),
+            ("report_date", "in", [date(2020, 2, 1), date(2020, 2, 2)]),
+        ])
+        self.assertFalse(cached, "Cancelled receipt must be removed from stored analytics")
+        self._production_receipt(657, 1)
+        for day in (1, 2):
+            data = self._report(day)
+            self.assertEqual(data["total_weighing"], 657)
+            self.assertEqual(data["closing_stock"], 657)
+            rows = {row["label"]: row["values"] for row in data["matrix"]["rows"] if "values" in row}
+            self.assertEqual(rows["Produksi Masuk"]["total"], 657)
+            self.assertEqual(rows["Stok di Gudang"]["total"], 657)
+            self._assert_balanced_scopes(data)
+        self.assertEqual(self._report(2)["analysis_values"]["weighing_qty"].get("total", 0), 0)
+        # Inventory keeps its original dates and done movements for audit.
+        self.assertEqual(original.state, "done")
+        self.assertEqual(original.date, datetime(2020, 2, 1, 12))
+        self.assertEqual(reversal.state, "done")
+        self.assertEqual(reversal.date, datetime(2020, 2, 2, 12))
+        report = self.env["wt.daily.stock.report"].create({})
+        self.env["wt.daily.stock.report.wizard"].create({
+            "company_id": self.company.id, "report_date": date(2020, 2, 1),
+            "report_id": report.id,
+        }).action_apply_filter()
+        self.assertEqual(report.total_weighing, 657)
+        self.assertEqual(report.closing_stock, 657)
+        self.assertTrue(report.is_balanced)
+
+    def test_cancelled_prior_month_receipt_does_not_inflate_opening_stock(self):
+        receipt, original = self._production_receipt(554, 0)
+        self._cancel_receipt_next_day(receipt)
+        self._production_receipt(657, 1)
+        previous = self._report(31, month=1)
+        self.assertEqual(previous["total_weighing"], 0)
+        self.assertEqual(previous["closing_stock"], 0)
+        self._assert_balanced_scopes(previous)
+        for day in (1, 2):
+            data = self._report(day)
+            self.assertEqual(data["opening_stock"], 0)
+            self.assertEqual(data["total_weighing"], 657)
+            self.assertEqual(data["closing_stock"], 657)
+            self._assert_balanced_scopes(data)
+        self.assertEqual(original.date, datetime(2020, 1, 31, 12))
+
     def test_pending_transit_remains_company_stock_by_source_division(self):
         self._transit()
         data = self._report(1)
